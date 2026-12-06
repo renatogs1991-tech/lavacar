@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Agende seu horário</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body style="padding-bottom:24px">
+<main id="app"></main>
+<div id="msg" hidden role="status" style="bottom:20px"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+const sb=supabase.createClient(CFG.url,CFG.key);
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pr=s=>s.price_from?"a partir de "+brl(s.price):Number(s.price)?brl(s.price):"a combinar";
+const brl=n=>Number(n||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+const fdate=d=>d.split("-").reverse().join("/");
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+let services=[],svc=null,date=today(),taken=[],hour=null,done=null,busy=false;
+let tt;function toast(t){const e=$("msg");e.textContent=t;e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,4000)}
+
+async function init(){
+ const r=await sb.from("services").select("id,name,price,price_from").eq("active",true).order("name");
+ if(r.error){toast("Não foi possível carregar os serviços.");}
+ services=r.data||[];svc=services[0]?.id||null;await loadSlots();
+}
+async function loadSlots(){
+ const r=await sb.rpc("taken_slots",{p_date:date});
+ taken=(r.data||[]).map(t=>String(t).slice(0,5));hour=null;draw();
+}
+function free(){
+ const now=new Date(),hm=String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0");
+ return CFG.horas.filter(h=>!taken.includes(h)&&(date>today()||h>hm));
+}
+function draw(){
+ if(done){
+  const m=`Olá! Acabei de agendar ${done.s} para ${fdate(done.d)} às ${done.h}. Meu nome é ${done.n}.`;
+  $("app").innerHTML=`<h1>Horário reservado</h1><div class="card"><b>${esc(done.s)}</b><div class="k">${fdate(done.d)} às ${esc(done.h)}</div><div class="k">${esc(CFG.endereco||"")}</div></div>
+  <a href="https://wa.me/${esc(CFG.whatsapp)}?text=${encodeURIComponent(m)}" target="_blank" rel="noopener"><button class="full">Avisar no WhatsApp</button></a>`;return}
+ const f=free(),k={n:$("n")?.value||"",p:$("p")?.value||"",c:$("c")?.value||""};
+ $("app").innerHTML=`<h1>${esc(CFG.loja)}</h1><div class="k">${esc(CFG.endereco||"")}</div>
+ <h2>1. Escolha o serviço</h2><div class="card"><select id="sv" onchange="svc=this.value">${services.map(s=>`<option value="${s.id}" ${s.id==svc?"selected":""}>${esc(s.name)} · ${pr(s)}</option>`).join("")}</select></div>
+ <h2>2. Escolha o dia e o horário</h2><input id="dt" type="date" min="${today()}" value="${date}" onchange="date=this.value||today();loadSlots()">
+ ${f.length?`<div class="slots">${f.map(h=>`<button class="${h==hour?"on":""}" onclick="hour='${h}';draw()">${h}</button>`).join("")}</div>`:`<div class="empty">Sem horários livres neste dia. Tente outra data.</div>`}
+ <h2>3. Seus dados</h2><div class="card"><input id="n" placeholder="Seu nome" autocomplete="name" value="${esc(k.n)}"><input id="p" placeholder="WhatsApp com DDD" inputmode="tel" autocomplete="tel" value="${esc(k.p)}"><input id="c" placeholder="Veículo (modelo e placa)" value="${esc(k.c)}">
+ <button class="full" id="go" onclick="book()" ${busy?"disabled":""}>Confirmar agendamento</button></div>`;
+}
+async function book(){
+ const n=$("n").value.trim(),p=$("p").value.trim(),c=$("c").value.trim();
+ if(!svc)return toast("Escolha um serviço.");if(!hour)return toast("Escolha um horário.");if(!n||!p)return toast("Informe seu nome e WhatsApp.");
+ busy=true;$("go").disabled=true;
+ const r=await sb.rpc("book_slot",{p_name:n,p_phone:p,p_car:c,p_service:svc,p_date:date,p_time:hour});
+ busy=false;
+ if(r.error){toast(r.error.message.includes("horario_ocupado")?"Esse horário acabou de ser ocupado. Escolha outro.":"Não foi possível agendar. Tente de novo.");return loadSlots()}
+ done={s:services.find(x=>x.id==svc).name,d:date,h:hour,n};draw();
+}
+init();
+</script>
+</body>
+</html>

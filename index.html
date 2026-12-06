@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Painel · Estética Automotiva</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app"></main>
+<nav id="nav" hidden></nav>
+<div id="msg" hidden role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+const TABS=[["inicio","Início"],["agenda","Agenda"],["clientes","Clientes"],["servicos","Serviços"],["fin","Financeiro"]];
+const configured=CFG.url&&!CFG.url.startsWith("COLE");
+const sb=configured?supabase.createClient(CFG.url,CFG.key):null;
+let S={services:[],clients:[],appts:[],exp:[]},tab="inicio",user=null,loading=false;
+const $=id=>document.getElementById(id);
+const brl=n=>Number(n||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+const pr=s=>s.price_from?"a partir de "+brl(s.price):Number(s.price)?brl(s.price):"a combinar";
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const val=id=>$(id).value.trim();
+const num=id=>{const n=parseFloat(val(id).replace(/\./g,"").replace(",","."));return isNaN(n)?0:n};
+const fdate=d=>d.split("-").reverse().join("/");
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const month=()=>today().slice(0,7);
+const hhmm=t=>String(t).slice(0,5);
+let tt;function toast(t){const e=$("msg");e.textContent=t;e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,4000)}
+
+async function load(){
+ loading=true;draw();
+ const [a,b,c,d]=await Promise.all([
+  sb.from("services").select("*").order("name"),
+  sb.from("clients").select("*").order("name"),
+  sb.from("appointments").select("*").order("date").order("time"),
+  sb.from("expenses").select("*").order("date",{ascending:false})]);
+ const e=[a,b,c,d].find(r=>r.error);if(e)toast("Erro ao carregar: "+e.error.message);
+ S={services:a.data||[],clients:b.data||[],appts:c.data||[],exp:d.data||[]};
+ loading=false;draw();
+}
+async function run(p){const r=await p;if(r.error){toast(r.error.message);return false}await load();return true}
+
+function stats(){
+ const m=month();
+ const fat=S.appts.filter(a=>a.status=="concluido"&&a.date.startsWith(m)).reduce((t,a)=>t+Number(a.price),0);
+ const des=S.exp.filter(e=>e.date.startsWith(m)).reduce((t,e)=>t+Number(e.amount),0);
+ return{fat,des,luc:fat-des};
+}
+function wa(a){let t=(a.client_phone||"").replace(/\D/g,"");if(t.length<=11)t="55"+t;
+ const m=`Olá, ${a.client_name}! Lembrete do seu horário: ${a.service_name} em ${fdate(a.date)} às ${hhmm(a.time)}. Podemos confirmar?`;
+ return "https://wa.me/"+t+"?text="+encodeURIComponent(m)}
+function apptCard(a,full){
+ const st=a.status=="concluido"?`<span class="tag done">Concluído</span>`:a.status=="cancelado"?`<span class="tag">Cancelado</span>`:`<span class="tag">Agendado</span>`;
+ return `<div class="card"><div class="row"><div><b>${hhmm(a.time)} · ${esc(a.client_name)}</b>
+ <div class="k">${esc(a.service_name)} · ${Number(a.price)?brl(a.price):"valor a combinar"}${full?" · "+fdate(a.date):""}${a.car?" · "+esc(a.car):""}</div></div>
+ <div>${a.source=="site"?`<span class="tag site">Site</span> `:""}${st}</div></div>
+ <div class="acts">${a.status=="agendado"?`<button onclick="conclude('${a.id}')">Concluir e receber</button>
+ ${a.client_phone?`<a href="${wa(a)}" target="_blank" rel="noopener"><button class="g" type="button">Lembrete</button></a>`:""}
+ <button class="g" onclick="setStatus('${a.id}','cancelado')">Cancelar</button>`:""}
+ <button class="g" onclick="del('appointments','${a.id}')">Excluir</button></div></div>`;
+}
+
+const V={
+login(){return `<h1>${esc(CFG.loja)}</h1>${configured?"":`<div class="card bad">Preencha o arquivo config.js com os dados do Supabase.</div>`}
+ <div class="card"><input id="em" type="email" placeholder="E-mail" autocomplete="username"><input id="pw" type="password" placeholder="Senha" autocomplete="current-password">
+ <button class="full" onclick="login()">Entrar</button><div class="acts"><button class="g" onclick="signup()">Criar conta (só na primeira vez)</button></div></div>`},
+inicio(){
+ const s=stats(),hoje=S.appts.filter(a=>a.date==today()&&a.status!="cancelado");
+ const novos=S.appts.filter(a=>a.source=="site"&&a.status=="agendado"&&a.date>=today()).length;
+ return `<h1>Resumo do mês</h1>
+ <div class="hero"><small>Faturamento</small><b>${brl(s.fat)}</b><small>Lucro: ${brl(s.luc)}</small></div>
+ <div class="grid"><div class="card"><div class="k">Despesas</div><div class="v bad">${brl(s.des)}</div></div>
+ <div class="card"><div class="k">Pedidos pelo site</div><div class="v">${novos}</div></div></div>
+ <h2>Hoje na agenda</h2>${hoje.length?hoje.map(a=>apptCard(a,0)).join(""):`<div class="card empty">Nenhum agendamento hoje.</div>`}
+ <div class="card"><div class="k">Link para seus clientes agendarem</div><b>${esc(location.origin)}/agendar</b></div>
+ <div class="acts"><button class="g" onclick="sb.auth.signOut()">Sair</button></div>`},
+agenda(){
+ const ok=S.clients.length&&S.services.length;
+ const up=S.appts.filter(a=>a.date>=today()),past=S.appts.filter(a=>a.date<today()).reverse();
+ return `<h1>Agenda</h1><div class="card">${ok?`<select id="ac">${S.clients.map(c=>`<option value="${c.id}">${esc(c.name)}${c.car?" · "+esc(c.car):""}</option>`).join("")}</select>
+ <select id="as">${S.services.map(s=>`<option value="${s.id}">${esc(s.name)} (${pr(s)})</option>`).join("")}</select>
+ <div class="grid"><input id="ad" type="date" value="${today()}"><input id="at" type="time" value="09:00"></div>
+ <button class="full" onclick="addAppt()">Agendar</button>`:`<div class="empty">Cadastre ao menos um cliente e um serviço para agendar.</div>`}</div>
+ <h2>Próximos</h2>${up.length?up.map(a=>apptCard(a,1)).join(""):`<div class="empty">Sem agendamentos futuros.</div>`}
+ ${past.length?`<h2>Anteriores</h2>${past.slice(0,20).map(a=>apptCard(a,1)).join("")}`:""}`},
+clientes(){return `<h1>Clientes</h1><div class="card"><input id="cn" placeholder="Nome"><input id="cp" placeholder="Telefone (WhatsApp)" inputmode="tel"><input id="cv" placeholder="Veículo e placa">
+ <button class="full" onclick="addCli()">Salvar cliente</button></div>
+ ${S.clients.length?S.clients.map(c=>`<div class="card"><div class="row"><div><b>${esc(c.name)}</b><div class="k">${esc(c.car||"Sem veículo")}</div></div>
+ <div class="acts">${c.phone?`<a href="https://wa.me/55${esc(c.phone.replace(/\D/g,""))}" target="_blank" rel="noopener"><button class="g" type="button">WhatsApp</button></a>`:""}<button class="g" onclick="del('clients','${c.id}')">Excluir</button></div></div></div>`).join(""):`<div class="empty">Nenhum cliente cadastrado.</div>`}`},
+servicos(){return `<h1>Serviços</h1><div class="card"><input id="sn" placeholder="Nome do serviço"><input id="sp" placeholder="Preço (R$), vazio se for a combinar" inputmode="decimal"><select id="sf"><option value="0">Preço fixo</option><option value="1">A partir de</option></select>
+ <button class="full" onclick="addSvc()">Salvar serviço</button></div>
+ ${S.services.map(s=>`<div class="card row"><div><b>${esc(s.name)}</b><div class="k">${pr(s)}${s.active?"":" · oculto no site"}</div></div>
+ <div class="acts" style="margin:0"><button class="g" onclick="run(sb.from('services').update({active:${!s.active}}).eq('id','${s.id}'))">${s.active?"Ocultar":"Mostrar"}</button><button class="g" onclick="del('services','${s.id}')">Excluir</button></div></div>`).join("")}`},
+fin(){
+ const s=stats(),m=month(),done=S.appts.filter(a=>a.status=="concluido"&&a.date.startsWith(m)),des=S.exp.filter(e=>e.date.startsWith(m));
+ return `<h1>Financeiro do mês</h1>
+ <div class="grid"><div class="card"><div class="k">Faturamento</div><div class="v ok">${brl(s.fat)}</div></div><div class="card"><div class="k">Despesas</div><div class="v bad">${brl(s.des)}</div></div></div>
+ <div class="card"><div class="k">Lucro</div><div class="v ${s.luc<0?"bad":"ok"}">${brl(s.luc)}</div><div class="k">Ticket médio: ${brl(done.length?s.fat/done.length:0)}</div></div>
+ <h2>Nova despesa</h2><div class="card"><input id="en" placeholder="Descrição (ex.: produtos, aluguel)"><input id="ev" placeholder="Valor (R$)" inputmode="decimal">
+ <button class="full" onclick="addExp()">Lançar despesa</button></div>
+ <h2>Despesas</h2>${des.length?des.map(e=>`<div class="card row"><div><b>${esc(e.description)}</b><div class="k">${fdate(e.date)}</div></div><div class="row"><span class="bad">${brl(e.amount)}</span><button class="g" onclick="del('expenses','${e.id}')">Excluir</button></div></div>`).join(""):`<div class="empty">Sem despesas neste mês.</div>`}`}
+};
+
+async function login(){const r=await sb.auth.signInWithPassword({email:val("em"),password:val("pw")});if(r.error)toast("Não foi possível entrar: "+r.error.message)}
+async function signup(){const r=await sb.auth.signUp({email:val("em"),password:val("pw")});toast(r.error?r.error.message:"Conta criada. Se pedir, confirme no e-mail e entre.")}
+const del=(t,id)=>run(sb.from(t).delete().eq("id",id));
+const setStatus=(id,status)=>run(sb.from("appointments").update({status}).eq("id",id));
+function addCli(){const name=val("cn");if(!name)return $("cn").focus();run(sb.from("clients").insert({name,phone:val("cp"),car:val("cv")}))}
+function addSvc(){const name=val("sn");if(!name)return $("sn").focus();run(sb.from("services").insert({name,price:num("sp"),price_from:$("sf").value=="1"}))}
+async function conclude(id){const a=S.appts.find(x=>x.id==id),s=S.services.find(x=>x.id==a.service_id);let price=Number(a.price);
+ if(!s||s.price_from||!price){const v=prompt("Valor final cobrado (R$):",price||"");if(v===null)return;price=parseFloat(String(v).replace(/\./g,"").replace(",","."))||0}
+ run(sb.from("appointments").update({status:"concluido",price}).eq("id",id))}
+function addExp(){const description=val("en"),amount=num("ev");if(!description||!amount)return $("en").focus();run(sb.from("expenses").insert({description,amount}))}
+function addAppt(){const c=S.clients.find(x=>x.id==$("ac").value),s=S.services.find(x=>x.id==$("as").value);if(!c||!s||!$("ad").value)return;
+ run(sb.from("appointments").insert({client_id:c.id,client_name:c.name,client_phone:c.phone,car:c.car,service_id:s.id,service_name:s.name,price:s.price,date:$("ad").value,time:$("at").value||"09:00"}))}
+
+function draw(){
+ const nav=$("nav");
+ if(!user){$("app").innerHTML=V.login();nav.hidden=true;return}
+ $("app").innerHTML=loading&&!S.services.length?`<div class="empty">Carregando…</div>`:V[tab]();
+ nav.hidden=false;
+ nav.innerHTML=TABS.map(([k,l])=>`<button class="${k==tab?"on":""}" onclick="tab='${k}';draw();scrollTo(0,0)">${l}</button>`).join("");
+}
+if(sb){sb.auth.onAuthStateChange((_e,s)=>{const u=s?.user||null;if(u?.id!==user?.id){user=u;if(user)load();else draw()}})}else draw();
+</script>
+</body>
+</html>

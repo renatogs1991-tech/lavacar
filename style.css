@@ -1,0 +1,31 @@
+:root{--bg:#f6f5f0;--card:#fff;--ink:#16181c;--mute:#6b6f76;--line:#e4e2da;--y:#ffd21f;--yink:#16181c;--ok:#1a8a4a;--bad:#c93a2b;color-scheme:light;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{--bg:#101215;--card:#1a1d22;--ink:#f3f1ea;--mute:#9a9ea6;--line:#2b2f36;--ok:#4cc77f;--bad:#ff7a6b;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Trebuchet MS","Segoe UI",system-ui,sans-serif;padding-bottom:84px}
+main{max-width:640px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:4px 0 14px;letter-spacing:-.3px}
+h2{font-size:16px;margin:20px 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+.hero{background:var(--y);color:var(--yink);border-radius:18px;padding:18px;margin-bottom:12px}
+.hero small{opacity:.75}.hero b{display:block;font-size:34px;letter-spacing:-1px;line-height:1.1}
+.row{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.k{font-size:13px;color:var(--mute)}.v{font-size:20px;font-weight:700}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+input,select{width:100%;padding:11px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;margin-bottom:8px}
+button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:11px 14px;font-weight:700;background:var(--y);color:var(--yink)}
+button.g{background:transparent;color:var(--mute);border:1px solid var(--line);padding:6px 10px;font-weight:600;font-size:13px}
+button.full{width:100%}button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
+nav button{flex:1;background:none;color:var(--mute);font-size:12px;padding:8px 2px}
+nav button.on{background:var(--y);color:var(--yink)}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--line);font-weight:700;white-space:nowrap}
+.tag.done{background:var(--ok);color:#fff}.tag.site{background:var(--y);color:var(--yink)}
+.empty{color:var(--mute);text-align:center;padding:18px}
+.acts{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.slots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.slots button{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.slots button.on{background:var(--y);color:var(--yink);border-color:var(--y)}
+#msg{position:fixed;left:12px;right:12px;bottom:90px;background:var(--ink);color:var(--bg);padding:12px;border-radius:12px;z-index:9;text-align:center}
